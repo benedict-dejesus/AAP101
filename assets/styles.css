@@ -2136,3 +2136,9 @@ body{font-size:17px;font-feature-settings:'tnum' 0}
 .tl-chev{color:var(--muted)}
 .panel-left h2{color:var(--light)}
 .control-header span:last-child{color:#7EF0CC}
+
+/* Sorting: the whole box is a target; finger drag */
+.so-item{touch-action:none;-webkit-user-select:none;user-select:none}
+.so-cat{cursor:pointer}
+.so-pool.over{border-color:var(--accent);background:var(--accent-soft)}
+.so-ghost{position:fixed;z-index:900;pointer-events:none;margin:0;opacity:.95;transform:scale(1.04) rotate(-1deg);box-shadow:var(--shl);border-color:var(--accent);background:var(--white)}
