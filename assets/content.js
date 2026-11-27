@@ -111,8 +111,9 @@ m: {
        attr:'– Benedict de Jesus (Sir Kito)'},
 
       {t:'text', html:`
-        <p>Mr. Benedict C. de Jesus (Sir Kito) is a licensed professional English teacher who has been serving as a humble part-time instructor at Bulacan State University, teaching Art Appreciation and Communication subjects for 8 years. He is also an enthusiast of music, research, statistics, AI technology, and instructional design.</p>
-        <p>He has been a freelance Research/Thesis consultant for 16 years and a frequent guest lecturer and workshop facilitator for the City Government of Malolos. Sir Kito is also a musician with over 25 years of experience and is active in instructional design and educational development.</p>`},
+        <p>Mr. Benedict C. de Jesus (Sir Kito) is a Licensed Professional Teacher and instructional designer who works where the humanities meet educational technology. He has been a part-time instructor at Bulacan State University since 2018, teaching Art Appreciation and Communication subjects, and is the adviser of <em>The Communique</em>, the official publication of the College of Arts and Letters. He holds a Bachelor of Secondary Education, major in English, from Bulacan State University and is completing his Master of Arts in Education, major in English, at La Consolacion University Philippines.</p>
+        <p>Before joining BulSU, he taught Senior High School at La Consolacion University Philippines, where he led the standardization of the research and capstone curricula, and taught English as a foreign language at JABEZ International Educational Center. He has been a freelance research and thesis consultant since 2010 and is a frequent guest lecturer and workshop facilitator for the City Government of Malolos. In 2026 he founded Arcana Learning and Process Solutions (ALPS), a learning-design startup where he serves as CEO.</p>
+        <p>Sir Kito is also a musician with over 25 years of experience and an enthusiast of research, statistics, and AI technology. He designed and built this AAP101 module himself.</p>`},
 
       {t:'text', html:`
         <p><strong>How this course works.</strong> The Midterm Module has seven lessons and the Final Term Module has four. Each lesson opens with an artwork to look at, teaches one idea, and ends with an activity that unlocks the next lesson.</p>
