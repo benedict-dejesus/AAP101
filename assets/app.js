@@ -2165,7 +2165,7 @@ const Init = {
     const reached = S.studio.reached, hinted = S.studio.hinted;   // hinted: movement → the one knob its hint showed
     const art = $('.ms-art', node), note = $('.ms-note', node), retry = $('.ms-retry', node);
     const ranges = {}; $$('.ms-range', node).forEach(r => { ranges[r.dataset.d] = r; });
-    let v = Object.assign({}, D.neutral), target = null, hint = null, frame = 0, noteTimer = 0, celeTimer = 0, nextTimer = 0, popTimer = 0;
+    let v = Object.assign({}, D.neutral), target = null, hint = null, frame = 0, noteTimer = 0, celeTimer = 0, nextTimer = 0, popTimer = 0, wasAt = null;
     const stage = $('.ms-stage', node);
     const inBand = (h, x) => x >= h.low && x <= h.high;
 
@@ -2207,9 +2207,14 @@ const Init = {
     /* Runs on every knob change, not only on redraws: redraws are skipped while
        a knob moves faster than the screen refreshes, and a movement passed
        through on the way must still count. */
+    /* A movement reached before pops up too ("already reached"), once each
+       time the painting crosses into its 80%: a silent 80% looked broken. */
     function checkReach(){
       const lead = MS.classify(v).ranked[0].movement;
-      if(!reached[lead] && MS.reached(v, lead)) reach(lead);
+      const hit = MS.reached(v, lead) ? lead : null;
+      if(hit && !reached[hit]) reach(hit);
+      else if(hit && hit !== wasAt){ Audio_.play('pop'); popReached(MS.movement(hit), true); }
+      wasAt = hit;
     }
     const schedule = () => { if(!frame) frame = requestAnimationFrame(paint); };
 
@@ -2273,15 +2278,16 @@ const Init = {
     }
 
     /* The reach pop-up: centred over the page, about 3 seconds, tap to close. */
-    function popReached(m){
+    function popReached(m, again){
       const old = document.querySelector('.ms-pop'); if(old) old.remove();
       const count = Object.keys(reached).filter(id => MS.movement(id)).length;
       const next = count >= 8 ? null : (!target || target === m.id) ? firstOpen() : MS.movement(target);
+      const sub = again ? `Already reached ✓ · ${count} of 8` : count >= 8 ? 'All 8 movements reached!' : `reached! · ${count} of 8`;
       const p = document.createElement('div');
       p.className = 'ms-pop'; p.setAttribute('role', 'status'); p.style.setProperty('--mc', m.accent);
       p.innerHTML = `<div class="ms-pop-card"><b class="ms-pop-tick">✓</b>
         <div class="ms-pop-name">${esc(m.name)}</div>
-        <div class="ms-pop-sub">${count >= 8 ? 'All 8 movements reached!' : `reached! · ${count} of 8`}</div>
+        <div class="ms-pop-sub">${sub}</div>
         <p class="ms-pop-trick">${esc(m.memoryTrick)}</p>
         ${next ? `<div class="ms-pop-next">Next: <b>${esc(next.name)}</b></div>` : ''}
         <small>Tap to continue</small></div>`;
