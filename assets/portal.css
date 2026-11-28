@@ -321,3 +321,11 @@ body.px-running{overflow:hidden}
 
 /* Studio lesson editor: the block being edited, briefly outlined in the preview. */
 .px-flash{outline:3px solid rgba(0,193,142,.7);outline-offset:4px;border-radius:14px;transition:outline-color 1.2s}
+
+/* Leaving the quiz window counts as cheating (2026-11-29): the start-screen
+   warning, the in-quiz reminder after a leave, and the released-score note. */
+.px-warn-box{margin:12px 0;padding:12px 14px;border-radius:12px;background:rgba(239,68,68,.08);border:1.5px solid rgba(239,68,68,.45);color:#7F1D1D;font-size:14px;line-height:1.55}
+.px-warn-box b{color:#991B1B}
+.pxr-warn{margin:8px 16px 0;padding:10px 14px;border-radius:10px;background:rgba(239,68,68,.1);border:1.5px solid rgba(239,68,68,.5);color:#7F1D1D;font-size:14px;line-height:1.5}
+.pxr-warn[hidden]{display:none}
+.px-deduct{margin-top:6px;padding:7px 10px;border-radius:8px;background:rgba(239,68,68,.08);color:#991B1B;font-size:12.5px;line-height:1.45}
