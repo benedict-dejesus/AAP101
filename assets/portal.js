@@ -148,6 +148,8 @@ function mergeBlocks(orig, edited, id) {
     const out = cleanVal(b, '');
     if (src) {
       STRUCT.forEach(k => { if (k in src) out[k] = src[k]; else delete out[k]; });
+      /* A button that opens the next lesson names that lesson's number, which only the course order decides. */
+      if (src.t === 'continue' && src.go && src.label) out.label = src.label;
       if (b.t === 'reveal') out.blocks = walk(b.blocks);
     } else {
       out.t = b.t;

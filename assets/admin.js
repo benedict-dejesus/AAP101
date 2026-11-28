@@ -1186,7 +1186,7 @@ function lcBlock(b, i, list, li, path) {
 }
 
 function lcFixedNote(b) {
-  if (b.t === 'continue') return `<p class="ad-hint">Opens ${b.go ? 'the next lesson' : 'the section below'} once the activities above it are done. What it waits for stays fixed.</p>`;
+  if (b.t === 'continue') return `<p class="ad-hint">Opens ${b.go ? 'the next lesson' : 'the section below'} once the activities above it are done. ${b.go ? 'What it waits for and its label (it names the next lesson) stay fixed.' : 'What it waits for stays fixed.'}</p>`;
   if (/^sim-/.test(b.t) || b.t === 'strum') return '<p class="ad-hint">This interactive tool is built into the module. Its settings are fixed.</p>';
   if (b.t === 'reveal') return '';
   if (b.t === 'rubric') return '<p class="ad-hint">The criteria and their points match the course rubric, so the total stays 100. You can reword them here.</p>';
@@ -1198,6 +1198,7 @@ function lcFields(o, top, ctx) {
   Object.keys(o).forEach(k => {
     if (k.charAt(0) === '_' || (top && LC_STRUCT.has(k)) || (!top && k === 'id')) return;
     if (top && k === 'badge' && /^sim-/.test(o.t)) return;
+    if (top && k === 'label' && o.t === 'continue' && o.go) return;   // names the next lesson; set by the course order
     const v = o[k];
     if (typeof v === 'string') parts.push(lcField(o, k, v));
     else if (typeof v === 'number') {
