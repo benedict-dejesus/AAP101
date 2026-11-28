@@ -999,6 +999,8 @@ window.AAPPortal = {
     try { const c = !(AAPAuth.isPreview && AAPAuth.isPreview()) && JSON.parse(lsGet(K_LESSONS) || 'null'); if (c) applyLessons(c); } catch (e) {}
     return withTimeout(AAPAuth.api('lessons', {}, 8000), 6000).then(res => {
       if (res && res.ok) { applyLessons(res); if (!(AAPAuth.isPreview && AAPAuth.isPreview())) lsSet(K_LESSONS, JSON.stringify({ overrides: res.overrides, custom: res.custom })); }
+      /* Locks may have changed since the cached copy: redraw any Continue already on screen. */
+      try { if (typeof window.refreshAllContinues === 'function') window.refreshAllContinues(); } catch (e) {}
     }).catch(() => {});
   },
 
