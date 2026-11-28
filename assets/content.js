@@ -68,6 +68,7 @@ const BADGES = [
   {id:'perfect-boss',em:'💎', n:'Flawless Victory',  d:'Win a Speed Round with 100% accuracy'},
   {id:'combo5',      em:'🔥', n:'On Fire',           d:'Reach a 5-answer streak'},
   {id:'exposure',    em:'🌗', n:'Perfect Exposure',  d:'Nail the exposure triangle'},
+  {id:'stylist',     em:'🎛️', n:'Style Shifter',     d:'Reach all 8 movements in the Movement Studio'},
   {id:'guitarist',   em:'🎸', n:'Chord Collector',   d:'View all 13 guitar chords'},
   {id:'midterm',     em:'🎨', n:'Midterm Master',    d:'Complete the Midterm Module'},
   {id:'final',       em:'🏆', n:'Final Term Champ',  d:'Complete the Final Term Module'},
@@ -127,7 +128,7 @@ m: {
           <li>Introduction to Art and Assumptions of Art <em>(Week 1, after the class orientation)</em></li>
           <li>Functions of Art <em>(Week 2)</em></li>
           <li>Artists and Artisans <em>(Week 3)</em></li>
-          <li>Art Movements <em>(Week 4)</em></li>
+          <li>Art Movements <em>(Week 4)</em>, with the Movement Studio workshop</li>
           <li>Visual Elements of Art <em>(Week 5)</em>, with the Coffee Painting Classroom Workshop <em>(Week 6)</em> and the Midterm Project: Coffee Painting Self-Portrait</li>
           <li>Reading an Artwork <em>(Week 7)</em>, with the Midterm Activity: Art Critique</li>
           <li>Philippine Art and National Artists <em>(Week 8)</em></li>
@@ -364,6 +365,16 @@ m: {
           <li><strong>Fernando Zóbel</strong> moved into <em>abstraction</em>, building calm compositions from line and tone alone.</li>
         </ul>`},
 
+      {t:'heading', lvl:3, text:'Workshop: The Movement Studio'},
+
+      {t:'text', html:`
+        <p>Now make the movements yourself. The Studio paints one landscape, and eight knobs change <em>how</em> it is painted: colour, brushwork, abstraction, distortion, emotion, fragmentation, dream logic and repetition. The style meter tells you which movement your painting looks like, and why.</p>
+        <p>Your task: steer the painting to <strong>all 8 movements</strong>. A movement counts once it leads the meter at <strong>70% or more</strong>. Stuck? Tap <strong>Need a hint?</strong> and the Studio points to the knob that helps most.</p>`},
+
+      {t:'sim-studio', gate:'m5-studio', xp:100, badge:'stylist',
+       title:'Movement Studio', kicker:'Workshop',
+       instr:'Steer the painting to all <strong>8 movements</strong>. Tap a movement to make it your target, then move the knobs.'},
+
       {t:'quiz', mode:'single', gate:'m5-kc', xp:60,
        title:'Read the Artwork', kicker:'Knowledge Check',
        q:'Which art movement would best describe the image below?',
@@ -402,8 +413,8 @@ m: {
           opts:['Cubism','Abstract Art','Realism','Impressionism']}
        ]},
 
-      {t:'continue', id:'cont-m5', req:['m5-flip','m5-kc'], label:'Continue to Lesson 5',
-       note:'⚠️ Flip all 8 cards and answer the knowledge check to continue.', go:'m6', unlock:6}
+      {t:'continue', id:'cont-m5', req:['m5-flip','m5-studio','m5-kc'], label:'Continue to Lesson 5',
+       note:'⚠️ Flip all 8 cards, reach all 8 movements in the Movement Studio, and answer the knowledge check to continue.', go:'m6', unlock:6}
     ]
   },
 

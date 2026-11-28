@@ -31,23 +31,46 @@ const S = {
   correct:0,
   attempts:0,
   quest:{},          // timeline step checks
+  studio:{reached:{}}, // Movement Studio: movementId -> the 8 knob values that reached it
   sound:true,
   lastPage:null
 };
 
+/* Which save slot S was filled from. boot() loads before the sign-in layer
+   knows the student, so it reads the shared slot; the first save into the
+   student's own slot must not wipe what only lives on this phone (timeline
+   quest ticks, Movement Studio movements). The server owns the rest. */
+let loadedFor = null;
+function adoptPhoneOnly(key){
+  loadedFor = key;
+  try{
+    const d = JSON.parse(localStorage.getItem(key) || 'null');
+    if(!d) return;
+    if(d.quest && typeof d.quest === 'object') S.quest = Object.assign({}, d.quest, S.quest);
+    if(d.studio && d.studio.reached && typeof d.studio.reached === 'object'){
+      if(!S.studio || !S.studio.reached) S.studio = {reached:{}};
+      /* Merge in place: an open Movement Studio holds this same object. */
+      Object.keys(d.studio.reached).forEach(id => { if(!S.studio.reached[id]) S.studio.reached[id] = d.studio.reached[id]; });
+    }
+  }catch(e){/* unreadable slot — keep what is in memory */}
+}
+
 function save(){
   try{
-    localStorage.setItem(saveKey(), JSON.stringify({
+    const key = saveKey();
+    if(loadedFor !== key) adoptPhoneOnly(key);
+    localStorage.setItem(key, JSON.stringify({
       gates:S.gates, unlocked:S.unlocked, xp:S.xp, badges:S.badges,
       bestStreak:S.bestStreak, correct:S.correct, attempts:S.attempts,
-      quest:S.quest, sound:S.sound, lastPage:S.lastPage
+      quest:S.quest, studio:S.studio, sound:S.sound, lastPage:S.lastPage
     }));
   }catch(e){/* storage unavailable — session-only progress */}
 }
 
 function load(){
   try{
-    const raw = localStorage.getItem(saveKey());
+    loadedFor = saveKey();
+    const raw = localStorage.getItem(loadedFor);
     if(!raw) return;
     const d = JSON.parse(raw);
     S.gates      = d.gates      || {};
@@ -58,6 +81,7 @@ function load(){
     S.correct    = d.correct    || 0;
     S.attempts   = d.attempts   || 0;
     S.quest      = d.quest      || {};
+    S.studio     = d.studio && d.studio.reached ? d.studio : {reached:{}};
     S.sound      = d.sound !== false;
     S.lastPage   = d.lastPage   || null;
   }catch(e){/* corrupt save — start fresh */}
@@ -1026,6 +1050,49 @@ const Blocks = {
     return n;
   },
 
+  /* ── Movement Studio (Lesson 4 workshop, from Sir Kito's Art-Styles) ──
+     Phone: the painting and meter stay pinned at the top, the 8 knobs are
+     tabs, and only the chosen knob's slider shows. Wide screens: all 8. */
+  'sim-studio'(b){
+    const n = actShell(b, 'studio');
+    const MS = window.MovementStudio, D = MS.data;
+    const TABS = {colorIntensity:['🎨','Colour'], brushVisibility:['🖌️','Brush'], abstraction:['🔷','Abstract'],
+                  realityDistortion:['〰️','Distort'], emotion:['😣','Emotion'], fragmentation:['🧩','Facets'],
+                  dreamLogic:['🌙','Dream'], graphicRepetition:['🔁','Repeat']};
+    $('.act-body', n).innerHTML = `
+      <div class="ms">
+        <div class="ms-stage">
+          <svg class="ms-art" viewBox="${MS.VIEWBOX}" role="img" aria-label="Studio painting"></svg>
+          <div class="ms-read" aria-live="polite">
+            <div class="ms-lead"><span class="ms-lead-name">—</span><span class="ms-lead-pct"></span></div>
+            <div class="ms-bar"><i></i></div>
+            <div class="ms-target"></div>
+          </div>
+        </div>
+        <div class="ms-panel">
+          <div class="ms-chips">${D.movements.map(m =>
+            `<button type="button" class="ms-chip" data-id="${esc(m.id)}" style="--mc:${esc(m.accent)}" aria-pressed="false"><span class="ms-chip-dot"></span>${esc(m.name)}<span class="ms-chip-tick" aria-hidden="true">✓</span></button>`).join('')}</div>
+          <div class="ms-count"><b>0</b> of 8 movements reached</div>
+          <div class="ms-tabs" role="tablist">${D.dimensions.map((d,i) =>
+            `<button type="button" class="ms-tab${i===0?' is-active':''}" data-d="${d}" role="tab" aria-selected="${i===0}"><span class="ms-tab-ico">${TABS[d][0]}</span><span class="ms-tab-lbl">${TABS[d][1]}</span><span class="ms-tab-hint" aria-hidden="true"></span><span class="ms-tab-lvl"><i></i></span></button>`).join('')}</div>
+          <div class="ms-rows">${D.dimensions.map((d,i) =>
+            `<label class="ms-row${i===0?' is-active':''}" data-d="${d}">
+               <span class="ms-row-hd"><span class="ms-row-name">${esc(D.labels[d])}</span><span class="ms-row-hint" aria-hidden="true"></span><b class="ms-row-val">0</b></span>
+               <input type="range" class="ms-range" min="0" max="100" step="1" value="0" data-d="${d}">
+               <span class="ms-row-phrase"></span>
+             </label>`).join('')}</div>
+          <div class="ms-actions">
+            <button type="button" class="ms-btn ms-hint-btn">💡 Need a hint?</button>
+            <button type="button" class="ms-btn ms-reset-btn">↺ Reset</button>
+          </div>
+          <div class="ms-note" role="status"></div>
+          <button type="button" class="ms-btn ms-retry" hidden>Send my 8 movements again</button>
+        </div>
+      </div>`;
+    addFoot(n, b, '0 of 8 movements reached', '🔒 Reach all 8 to continue');
+    return n;
+  },
+
   /* ── guitar simulator (behaviour preserved) ── */
   'sim-guitar'(b){
     const n = el('div','block b-guitar');
@@ -1104,7 +1171,7 @@ function actShell(b, kind){
 }
 function kindIcon(k){
   return {pol:'📷', discover:'🔍', flip:'🃏', deck:'🎞️', sorter:'🎯',
-          quiz:'🧠', match:'🧩', timeline:'🗺️', strum:'🥁'}[k] || '✨';
+          quiz:'🧠', match:'🧩', timeline:'🗺️', strum:'🥁', studio:'🎛️'}[k] || '✨';
 }
 function addFoot(n, b, txt, gate){
   const f = el('div','act-foot');
@@ -2025,6 +2092,165 @@ const Init = {
     sliderShutter.addEventListener('input', updateSimulator);
     sliderIso.addEventListener('input', updateSimulator);
     updateSimulator();
+  },
+
+  /* ── Movement Studio ──
+     Reaching a movement = it leads the style meter at 70%+. The 8 settings
+     that did it are kept in S.studio.reached; once all 8 are there they go to
+     the server, which re-scores them before Lesson 5 unlocks. */
+  'sim-studio'(node, b){
+    const MS = window.MovementStudio, D = MS.data, DIMS = D.dimensions;
+    S.studio = S.studio && S.studio.reached ? S.studio : {reached:{}};
+    const reached = S.studio.reached;
+    const art = $('.ms-art', node), note = $('.ms-note', node), retry = $('.ms-retry', node);
+    const ranges = {}; $$('.ms-range', node).forEach(r => { ranges[r.dataset.d] = r; });
+    let v = Object.assign({}, D.neutral), target = null, hintDim = null, frame = 0, noteTimer = 0;
+
+    const say = (html, ms) => {
+      note.innerHTML = html; note.classList.add('show');
+      clearTimeout(noteTimer);
+      if(ms) noteTimer = setTimeout(() => note.classList.remove('show'), ms);
+    };
+    const firstOpen = () => D.movements.find(m => !reached[m.id]);
+
+    function paint(){
+      frame = 0;
+      art.innerHTML = MS.render(v, {lite: window.innerWidth < 720, id: 'ms-' + b.gate});
+      art.setAttribute('aria-label', MS.describe(v));
+      const res = MS.classify(v), lead = res.ranked[0], lm = MS.movement(lead.movement);
+      $('.ms-lead-name', node).textContent = lm.name;
+      $('.ms-lead-pct', node).textContent = Math.round(lead.probability * 100) + '%';
+      const bar = $('.ms-bar i', node);
+      bar.style.width = (lead.probability * 100).toFixed(1) + '%';
+      bar.style.background = lm.accent;
+      node.querySelector('.ms-read').classList.toggle('is-hit', lead.probability >= MS.THRESHOLD);
+      if(target){
+        const tm = MS.movement(target), p = MS.probabilityOf(v, target);
+        $('.ms-target', node).innerHTML = `🎯 Target: <b>${esc(tm.name)}</b> ${Math.round(p * 100)}% ` +
+          (reached[target] ? '<span>(reached before ✓)</span>' : '<span>(needs 70% and the lead)</span>');
+      }else{
+        $('.ms-target', node).textContent = res.explanation ? res.explanation.text : 'Your settings sit between several movements.';
+      }
+      DIMS.forEach(d => {
+        const row = node.querySelector(`.ms-row[data-d="${d}"]`), tab = node.querySelector(`.ms-tab[data-d="${d}"]`);
+        $('.ms-row-val', row).textContent = v[d];
+        $('.ms-row-phrase', row).textContent = MS.valueText(d, v[d]).split(' — ')[1] || '';
+        ranges[d].setAttribute('aria-valuetext', MS.valueText(d, v[d]));
+        $('.ms-tab-lvl i', tab).style.width = v[d] + '%';
+      });
+    }
+    /* Runs on every knob change, not only on redraws: redraws are skipped while
+       a knob moves faster than the screen refreshes, and a movement passed
+       through on the way must still count. */
+    function checkReach(){
+      const lead = MS.classify(v).ranked[0];
+      if(lead.probability >= MS.THRESHOLD && !reached[lead.movement]) reach(lead.movement);
+    }
+    const schedule = () => { if(!frame) frame = requestAnimationFrame(paint); };
+
+    function showHint(h){
+      hintDim = h ? h.dimension : null;
+      $$('.ms-tab-hint, .ms-row-hint', node).forEach(x => { x.textContent = ''; });
+      if(!h) return;
+      const arrow = h.dir > 0 ? '▲' : '▼';
+      $('.ms-tab-hint', node.querySelector(`.ms-tab[data-d="${h.dimension}"]`)).textContent = arrow;
+      $('.ms-row-hint', node.querySelector(`.ms-row[data-d="${h.dimension}"]`)).textContent = arrow;
+    }
+
+    function selectTab(d){
+      $$('.ms-tab', node).forEach(t => { const on = t.dataset.d === d; t.classList.toggle('is-active', on); t.setAttribute('aria-selected', on); });
+      $$('.ms-row', node).forEach(r => r.classList.toggle('is-active', r.dataset.d === d));
+    }
+
+    function refreshChips(){
+      const n = Object.keys(reached).filter(id => MS.movement(id)).length;
+      $$('.ms-chip', node).forEach(c => {
+        c.classList.toggle('is-reached', !!reached[c.dataset.id]);
+        c.classList.toggle('is-target', c.dataset.id === target);
+        c.setAttribute('aria-pressed', c.dataset.id === target);
+      });
+      $('.ms-count b', node).textContent = n;
+      /* The footer follows the server: "complete" only once the gate is
+         confirmed, and it goes back if a movement is taken back. */
+      const passed = !!S.gates[b.gate];
+      const fill = $('.act-prog-fill', node), txt = $('.act-prog-txt', node), gate = $('.act-gate', node);
+      if(fill) fill.style.width = Math.round((passed ? 8 : n) / 8 * 100) + '%';
+      if(txt)  txt.textContent = (passed ? 8 : n) + ' of 8 movements reached';
+      if(gate){
+        gate.classList.toggle('done', passed);
+        gate.textContent = passed ? '✓ Workshop complete!' : n >= 8 ? '⏳ Checking your 8 movements…' : '🔒 Reach all 8 to continue';
+      }
+      return n;
+    }
+
+    function reach(id){
+      reached[id] = MS.toArray(v);
+      save();
+      const m = MS.movement(id);
+      Audio_.play('correct');
+      say(`✓ <b>${esc(m.name)} reached!</b> ${esc(m.memoryTrick)}`, 9000);
+      if(target === id){ target = null; showHint(null); }
+      if(refreshChips() >= 8) submit();
+    }
+
+    function submit(){
+      if(S.gates[b.gate]) return;
+      retry.hidden = true;
+      Grade.submit({ gate: b.gate, answer: Object.assign({}, reached), node, title: b.title || 'Movement Studio',
+                     label: 'All 8 movements reached!', burst: 46 })
+        .then(res => {
+          if(res && res.correct){ passGate(b.gate, node); refreshChips(); say('🎉 <b>All 8 movements reached.</b> Workshop complete!', 0); return; }
+          if(res && res.ok && Array.isArray(res.wrong) && res.wrong.length){
+            /* The server scored some settings differently: take those back. */
+            res.wrong.forEach(id => { delete reached[id]; });
+            save(); refreshChips();
+            say('⚠️ The class database could not confirm ' + res.wrong.map(id => esc((MS.movement(id) || {}).name || id)).join(', ') + '. Reach ' + (res.wrong.length > 1 ? 'them' : 'it') + ' once more.', 0);
+            return;
+          }
+          retry.hidden = false;   // not saved (offline, busy): keep everything and let them resend
+        });
+    }
+
+    $$('.ms-range', node).forEach(r => {
+      r.addEventListener('input', () => {
+        const d = r.dataset.d, from = v[d], to = Number(r.value);
+        v = Object.assign({}, v, {[d]: to});
+        const tip = MS.thresholdNote(d, from, to);
+        if(tip) say('💡 ' + esc(tip), 6000);
+        if(hintDim) showHint(null);
+        checkReach();
+        schedule();
+      });
+    });
+    $$('.ms-tab', node).forEach(t => t.addEventListener('click', () => { selectTab(t.dataset.d); Audio_.play('click'); }));
+    $$('.ms-chip', node).forEach(c => c.addEventListener('click', () => {
+      target = target === c.dataset.id ? null : c.dataset.id;
+      showHint(null); refreshChips(); schedule(); Audio_.play('click');
+    }));
+    $('.ms-hint-btn', node).addEventListener('click', () => {
+      /* Hints follow the movement the student picked; with none picked, the
+         next one still to reach. */
+      if(!target){ const open = firstOpen(); target = open ? open.id : null; refreshChips(); }
+      if(!target){ say('All 8 are reached. Tap any movement to practise it, then ask for a hint.', 5000); return; }
+      const h = MS.hint(v, target);
+      if(!h){ say('Your painting already reads as ' + esc(MS.movement(target).name) + '.', 5000); return; }
+      showHint(h); selectTab(h.dimension);
+      say('💡 ' + esc(h.text), 9000);
+      schedule();
+    });
+    $('.ms-reset-btn', node).addEventListener('click', () => {
+      v = Object.assign({}, D.neutral);
+      DIMS.forEach(d => { ranges[d].value = v[d]; });
+      showHint(null); schedule(); Audio_.play('pop');
+    });
+    retry.addEventListener('click', submit);
+
+    DIMS.forEach(d => { ranges[d].value = v[d]; });
+    refreshChips();
+    paint();
+    if(S.gates[b.gate]) say('✓ <b>Workshop complete.</b> Keep exploring — the knobs still work.', 0);
+    else if(Object.keys(reached).length >= 8) submit();   // shows the retry button only if this fails
+    node._cleanup = () => { if(frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(noteTimer); };
   },
 
   /* ── guitar simulator (logic preserved) ── */

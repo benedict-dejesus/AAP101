@@ -1008,7 +1008,7 @@ const LC_TYPES = {
   compare: ['⚖️', 'Comparison'], polaroids: ['📸', 'Photo reveal'], discover: ['🔍', 'Discovery grid'], deck: ['🃏', 'Card deck'],
   flipdeck: ['🔄', 'Flip cards'], match: ['🧩', 'Memory match'], timeline: ['🗺', 'Quest steps'], quiz: ['✅', 'Knowledge check'],
   sorter: ['🗂', 'Sorting game'], boss: ['⚔️', 'Speed round'], continue: ['➡️', 'Continue button'], reveal: ['🔓', 'Section opened by Continue'],
-  strum: ['🎸', 'Strum trainer'], 'sim-exposure': ['📷', 'Exposure simulator'], 'sim-guitar': ['🎸', 'Guitar chord simulator'],
+  strum: ['🎸', 'Strum trainer'], 'sim-exposure': ['📷', 'Exposure simulator'], 'sim-guitar': ['🎸', 'Guitar chord simulator'], 'sim-studio': ['🎛️', 'Movement Studio'],
   rubric: ['📋', 'Rubric']
 };
 const LC_FREE = { heading: { t: 'heading', lvl: 2, text: '' }, text: { t: 'text', html: '<p></p>' }, quote: { t: 'quote', img: '', alt: '', html: '', attr: '' }, warn: { t: 'warn', title: '', html: '' } };
