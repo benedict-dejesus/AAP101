@@ -52,6 +52,12 @@ function adoptPhoneOnly(key){
       /* Merge in place: an open Movement Studio holds this same object. */
       Object.keys(d.studio.reached).forEach(id => { if(!S.studio.reached[id]) S.studio.reached[id] = d.studio.reached[id]; });
     }
+    /* The one hint already used per movement, so a reload never hands out a new one. */
+    if(d.studio && d.studio.hinted && typeof d.studio.hinted === 'object'){
+      if(!S.studio || !S.studio.reached) S.studio = {reached:{}};
+      if(!S.studio.hinted) S.studio.hinted = {};
+      Object.keys(d.studio.hinted).forEach(id => { if(!S.studio.hinted[id]) S.studio.hinted[id] = d.studio.hinted[id]; });
+    }
   }catch(e){/* unreadable slot — keep what is in memory */}
 }
 
@@ -1064,7 +1070,7 @@ const Blocks = {
         <div class="ms-stage">
           <div class="ms-canvas">
             <svg class="ms-art" viewBox="${MS.VIEWBOX}" role="img" aria-label="Studio painting"></svg>
-            <div class="ms-cele" aria-hidden="true"><b class="ms-cele-tick">✓</b><span class="ms-cele-name"></span><small>reached!</small></div>
+
           </div>
           <div class="ms-read">
             <div class="ms-lead"><span class="ms-lead-name">—</span><span class="ms-lead-pct"></span></div>
@@ -2105,11 +2111,12 @@ const Init = {
   'sim-studio'(node, b){
     const MS = window.MovementStudio, D = MS.data, DIMS = D.dimensions;
     S.studio = S.studio && S.studio.reached ? S.studio : {reached:{}};
-    const reached = S.studio.reached;
+    if(!S.studio.hinted) S.studio.hinted = {};
+    const reached = S.studio.reached, hinted = S.studio.hinted;   // hinted: movement → the one knob its hint showed
     const art = $('.ms-art', node), note = $('.ms-note', node), retry = $('.ms-retry', node);
     const ranges = {}; $$('.ms-range', node).forEach(r => { ranges[r.dataset.d] = r; });
-    let v = Object.assign({}, D.neutral), target = null, hint = null, frame = 0, noteTimer = 0, celeTimer = 0, nextTimer = 0;
-    const stage = $('.ms-stage', node), cele = $('.ms-cele', node);
+    let v = Object.assign({}, D.neutral), target = null, hint = null, frame = 0, noteTimer = 0, celeTimer = 0, nextTimer = 0, popTimer = 0;
+    const stage = $('.ms-stage', node);
     const inBand = (h, x) => x >= h.low && x <= h.high;
 
     const say = (html, ms) => {
@@ -2202,16 +2209,36 @@ const Init = {
       save();
       const m = MS.movement(id);
       Audio_.play('correct');
-      /* Celebrate on the painting itself: banner, glow in the movement's colour, confetti. */
-      $('.ms-cele-name', cele).textContent = m.name;
+      /* Celebrate: a pop-up in front of everything for a few seconds, a glow
+         around the painting in the movement's colour, and confetti. */
       stage.style.setProperty('--mc', m.accent);
       stage.classList.remove('is-celebrating'); void stage.offsetWidth; stage.classList.add('is-celebrating');
       clearTimeout(celeTimer); celeTimer = setTimeout(() => stage.classList.remove('is-celebrating'), 2400);
+      popReached(m);
       try { FX.fromEl(art, 30); } catch(e){}
       say(`✓ <b>${esc(m.name)} reached!</b> ${esc(m.memoryTrick)}`, 9000);
       if(hint) showHint(null);
       if(refreshChips() >= 8){ target = null; refreshChips(); submit(); return; }
       if(!target || target === id) nextTarget(id);
+    }
+
+    /* The reach pop-up: centred over the page, about 3 seconds, tap to close. */
+    function popReached(m){
+      const old = document.querySelector('.ms-pop'); if(old) old.remove();
+      const count = Object.keys(reached).filter(id => MS.movement(id)).length;
+      const next = count >= 8 ? null : (!target || target === m.id) ? firstOpen() : MS.movement(target);
+      const p = document.createElement('div');
+      p.className = 'ms-pop'; p.setAttribute('role', 'status'); p.style.setProperty('--mc', m.accent);
+      p.innerHTML = `<div class="ms-pop-card"><b class="ms-pop-tick">✓</b>
+        <div class="ms-pop-name">${esc(m.name)}</div>
+        <div class="ms-pop-sub">${count >= 8 ? 'All 8 movements reached!' : `reached! · ${count} of 8`}</div>
+        <p class="ms-pop-trick">${esc(m.memoryTrick)}</p>
+        ${next ? `<div class="ms-pop-next">Next: <b>${esc(next.name)}</b></div>` : ''}
+        <small>Tap to continue</small></div>`;
+      document.body.appendChild(p);
+      const close = () => { clearTimeout(popTimer); p.classList.add('out'); setTimeout(() => p.remove(), 250); };
+      p.addEventListener('click', close);
+      clearTimeout(popTimer); popTimer = setTimeout(close, 3500);
     }
 
     /* After the celebration, aim at the next movement still to reach, unless
@@ -2252,7 +2279,7 @@ const Init = {
         if(tip) say('💡 ' + esc(tip), 6000);
         if(hint && d === hint.dimension && inBand(hint, to)){
           showHint(null);
-          say('👍 That knob is in the band. Tap <b>Need a hint?</b> for the next one.', 5000);
+          say('👍 That knob is in its zone. The other knobs are yours to find: watch the match.', 5000);
         }
         checkReach();
         schedule();
@@ -2268,10 +2295,26 @@ const Init = {
          next one still to reach. */
       if(!target){ const open = firstOpen(); target = open ? open.id : null; refreshChips(); }
       if(!target){ say('All 8 are reached. Tap any movement to practise it, then ask for a hint.', 5000); return; }
+      const tm = MS.movement(target);
+      if(MS.reached(v, target)){ say('Your painting already reads as ' + esc(tm.name) + '.', 5000); return; }
+      /* A challenge: one hint (one knob) per movement. Asking again shows the
+         same knob while it is still outside its zone. */
+      const used = hinted[target];
+      if(used){
+        const z = MS.zone(target, used);
+        if(v[used] < z.low || v[used] > z.high){
+          showHint({dimension: used, dir: z.aim > v[used] ? 1 : -1, low: z.low, high: z.high}); selectTab(used);
+          say(`💡 Your hint for ${esc(tm.name)}: ${z.aim > v[used] ? 'raise' : 'lower'} <b>${esc(D.labels[used])}</b> into the shaded zone.`, 7000);
+        }else{
+          say(`🧭 You have used your one hint for ${esc(tm.name)}. The other knobs are yours to find: watch the match as you move them.`, 7000);
+        }
+        return;
+      }
       const h = MS.hint(v, target);
-      if(!h){ say('Your painting already reads as ' + esc(MS.movement(target).name) + '.', 5000); return; }
+      if(!h){ say(`🧭 You are close to ${esc(tm.name)}. Fine-tune the knobs and watch the match.`, 6000); return; }
+      hinted[target] = h.dimension; save();
       showHint(h); selectTab(h.dimension);
-      say('💡 ' + esc(h.text), 9000);
+      say('💡 ' + esc(h.text) + ' <i>(One hint per movement.)</i>', 9000);
       schedule();
     });
     $('.ms-reset-btn', node).addEventListener('click', () => {
@@ -2287,7 +2330,7 @@ const Init = {
     paint();
     if(S.gates[b.gate]) say('✓ <b>Workshop complete.</b> Keep exploring — the knobs still work.', 0);
     else if(Object.keys(reached).length >= 8) submit();   // shows the retry button only if this fails
-    node._cleanup = () => { if(frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(noteTimer); clearTimeout(celeTimer); clearTimeout(nextTimer); };
+    node._cleanup = () => { if(frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(noteTimer); clearTimeout(celeTimer); clearTimeout(nextTimer); clearTimeout(popTimer); const p = document.querySelector(".ms-pop"); if(p) p.remove(); };
   },
 
   /* ── guitar simulator (logic preserved) ── */

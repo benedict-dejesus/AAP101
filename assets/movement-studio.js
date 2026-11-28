@@ -60,32 +60,40 @@
      PER_POINT % off for each point of weighted distance. Within 80% match a
      movement always leads the meter (measured: every movement leads out to a
      distance of 11 or more; 80% is a distance of 10), so the two never disagree. */
-  var MATCH = 80, PER_POINT = 2, BAND = 8;
+  var MATCH = 80, PER_POINT = 2, ZONE = 24;
   function match(v, id) { return Math.max(0, 100 - PER_POINT * weightedDistance(v, byId[id])); }
 
   function reached(v, id) { return rank(v)[0].movement === id && match(v, id) >= MATCH; }
 
-  /* The knob furthest from the target's own setting (weighted), and the band
-     to move it into. Moving a knob toward its band only ever raises the match,
-     so following a hint can never make things worse. */
+  /* The 24-point zone shown for one knob of one movement. It holds the
+     movement's own value, but off-centre (4–9 points, toward the middle of the
+     slider), so the zone never reads as the answer. */
+  function zone(id, d) {
+    var aim = byId[id].signature[d], h = 0, s = id + '/' + d;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    var c = aim + (aim < 50 ? 1 : -1) * (4 + h % 6);
+    var low = Math.max(0, Math.min(100 - ZONE, Math.round(c - ZONE / 2)));
+    return { aim: aim, low: low, high: low + ZONE };
+  }
+
+  /* A challenge, so a hint gives ONE knob: the one that matters most and is
+     still outside its zone (weighted gap), its direction, and its zone. It
+     never states the value. Moving the knob into its zone only ever raises the
+     match, so following a hint can never make things worse. */
   function hint(v, id) {
     if (reached(v, id)) return null;
     var m = byId[id], best = null;
     DIMS.forEach(function (d) {
-      var gap = m.signature[d] - v[d];
-      if (Math.abs(gap) <= BAND) return;
-      var score = m.weights[d] * gap * gap;
-      if (!best || score > best.score) best = { dimension: d, score: score, gap: gap };
-    });
-    if (!best) DIMS.forEach(function (d) {
+      var z = zone(id, d);
+      if (v[d] >= z.low && v[d] <= z.high) return;
       var gap = m.signature[d] - v[d], score = m.weights[d] * gap * gap;
-      if (gap && (!best || score > best.score)) best = { dimension: d, score: score, gap: gap };
+      if (!best || score > best.score) best = { dimension: d, score: score, gap: gap, z: z };
     });
     if (!best) return null;
-    var d = best.dimension, aim = m.signature[d], trait = null;
+    var d = best.dimension, trait = null;
     m.traits.forEach(function (t) { if (!trait && t.dimension === d) trait = t; });
-    var move = (best.gap > 0 ? 'Raise ' : 'Lower ') + D.labels[d] + ' into the shaded band, around ' + aim + '.';
-    return { dimension: d, dir: best.gap > 0 ? 1 : -1, aim: aim, low: Math.max(0, aim - BAND), high: Math.min(100, aim + BAND),
+    var move = (best.gap > 0 ? 'Raise ' : 'Lower ') + D.labels[d] + ' into the shaded zone.';
+    return { dimension: d, dir: best.gap > 0 ? 1 : -1, aim: best.z.aim, low: best.z.low, high: best.z.high,
              text: trait ? move + ' ' + m.name + ': ' + trait.detail : move };
   }
 
@@ -354,7 +362,7 @@
 
   window.MovementStudio = {
     MATCH: MATCH, data: D, movement: function (id) { return byId[id]; }, match: match,
-    classify: classify, probabilityOf: probabilityOf, reached: reached, hint: hint,
+    classify: classify, probabilityOf: probabilityOf, reached: reached, hint: hint, zone: zone,
     valueText: valueText, thresholdNote: thresholdNote, toArray: toArray, fromArray: fromArray,
     VIEWBOX: '0 0 ' + W + ' ' + H, render: render, describe: describe
   };
