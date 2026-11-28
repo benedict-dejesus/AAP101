@@ -1062,10 +1062,13 @@ const Blocks = {
     $('.act-body', n).innerHTML = `
       <div class="ms">
         <div class="ms-stage">
-          <svg class="ms-art" viewBox="${MS.VIEWBOX}" role="img" aria-label="Studio painting"></svg>
-          <div class="ms-read" aria-live="polite">
+          <div class="ms-canvas">
+            <svg class="ms-art" viewBox="${MS.VIEWBOX}" role="img" aria-label="Studio painting"></svg>
+            <div class="ms-cele" aria-hidden="true"><b class="ms-cele-tick">✓</b><span class="ms-cele-name"></span><small>reached!</small></div>
+          </div>
+          <div class="ms-read">
             <div class="ms-lead"><span class="ms-lead-name">—</span><span class="ms-lead-pct"></span></div>
-            <div class="ms-bar"><i></i></div>
+            <div class="ms-bar"><i></i><span class="ms-mark" title="${MS.MATCH}% match counts"></span></div>
             <div class="ms-target"></div>
           </div>
         </div>
@@ -1078,7 +1081,7 @@ const Blocks = {
           <div class="ms-rows">${D.dimensions.map((d,i) =>
             `<label class="ms-row${i===0?' is-active':''}" data-d="${d}">
                <span class="ms-row-hd"><span class="ms-row-name">${esc(D.labels[d])}</span><span class="ms-row-hint" aria-hidden="true"></span><b class="ms-row-val">0</b></span>
-               <input type="range" class="ms-range" min="0" max="100" step="1" value="0" data-d="${d}">
+               <span class="ms-track"><input type="range" class="ms-range" min="0" max="100" step="1" value="0" data-d="${d}"><span class="ms-aim" hidden></span></span>
                <span class="ms-row-phrase"></span>
              </label>`).join('')}</div>
           <div class="ms-actions">
@@ -2095,7 +2098,8 @@ const Init = {
   },
 
   /* ── Movement Studio ──
-     Reaching a movement = it leads the style meter at 70%+. The 8 settings
+     Reaching a movement = an 80% match to its own settings (where it always
+     leads the meter). The meter shows the target's match. The 8 settings
      that did it are kept in S.studio.reached; once all 8 are there they go to
      the server, which re-scores them before Lesson 5 unlocks. */
   'sim-studio'(node, b){
@@ -2104,7 +2108,9 @@ const Init = {
     const reached = S.studio.reached;
     const art = $('.ms-art', node), note = $('.ms-note', node), retry = $('.ms-retry', node);
     const ranges = {}; $$('.ms-range', node).forEach(r => { ranges[r.dataset.d] = r; });
-    let v = Object.assign({}, D.neutral), target = null, hintDim = null, frame = 0, noteTimer = 0;
+    let v = Object.assign({}, D.neutral), target = null, hint = null, frame = 0, noteTimer = 0, celeTimer = 0, nextTimer = 0;
+    const stage = $('.ms-stage', node), cele = $('.ms-cele', node);
+    const inBand = (h, x) => x >= h.low && x <= h.high;
 
     const say = (html, ms) => {
       note.innerHTML = html; note.classList.add('show');
@@ -2117,17 +2123,19 @@ const Init = {
       frame = 0;
       art.innerHTML = MS.render(v, {lite: window.innerWidth < 720, id: 'ms-' + b.gate});
       art.setAttribute('aria-label', MS.describe(v));
+      /* The big number is the target's match (floored, so "80%" on screen
+         always counts); with no target, the leading movement's. */
       const res = MS.classify(v), lead = res.ranked[0], lm = MS.movement(lead.movement);
-      $('.ms-lead-name', node).textContent = lm.name;
-      $('.ms-lead-pct', node).textContent = Math.round(lead.probability * 100) + '%';
+      const shown = target || lead.movement, sm = MS.movement(shown), pct = MS.match(v, shown);
+      $('.ms-lead-name', node).textContent = (target ? '🎯 ' : '') + sm.name;
+      $('.ms-lead-pct', node).innerHTML = Math.floor(pct) + '%<small> match</small>';
       const bar = $('.ms-bar i', node);
-      bar.style.width = (lead.probability * 100).toFixed(1) + '%';
-      bar.style.background = lm.accent;
-      node.querySelector('.ms-read').classList.toggle('is-hit', lead.probability >= MS.THRESHOLD);
+      bar.style.width = pct.toFixed(1) + '%';
+      bar.style.background = sm.accent;
+      node.querySelector('.ms-read').classList.toggle('is-hit', MS.reached(v, shown));
       if(target){
-        const tm = MS.movement(target), p = MS.probabilityOf(v, target);
-        $('.ms-target', node).innerHTML = `🎯 Target: <b>${esc(tm.name)}</b> ${Math.round(p * 100)}% ` +
-          (reached[target] ? '<span>(reached before ✓)</span>' : '<span>(needs 70% and the lead)</span>');
+        $('.ms-target', node).innerHTML = `Looks most like <b>${esc(lm.name)}</b>. ` +
+          (reached[target] ? '<span>(reached before ✓)</span>' : `<span>${MS.MATCH}% match counts.</span>`);
       }else{
         $('.ms-target', node).textContent = res.explanation ? res.explanation.text : 'Your settings sit between several movements.';
       }
@@ -2143,18 +2151,24 @@ const Init = {
        a knob moves faster than the screen refreshes, and a movement passed
        through on the way must still count. */
     function checkReach(){
-      const lead = MS.classify(v).ranked[0];
-      if(lead.probability >= MS.THRESHOLD && !reached[lead.movement]) reach(lead.movement);
+      const lead = MS.classify(v).ranked[0].movement;
+      if(!reached[lead] && MS.reached(v, lead)) reach(lead);
     }
     const schedule = () => { if(!frame) frame = requestAnimationFrame(paint); };
 
+    /* A hint marks one knob (arrow on its tab) and shades the band to move it
+       into; it stays until the knob is inside the band. */
     function showHint(h){
-      hintDim = h ? h.dimension : null;
+      hint = h || null;
       $$('.ms-tab-hint, .ms-row-hint', node).forEach(x => { x.textContent = ''; });
+      $$('.ms-aim', node).forEach(x => { x.hidden = true; });
       if(!h) return;
-      const arrow = h.dir > 0 ? '▲' : '▼';
+      const arrow = h.dir > 0 ? '▲' : '▼', row = node.querySelector(`.ms-row[data-d="${h.dimension}"]`);
       $('.ms-tab-hint', node.querySelector(`.ms-tab[data-d="${h.dimension}"]`)).textContent = arrow;
-      $('.ms-row-hint', node.querySelector(`.ms-row[data-d="${h.dimension}"]`)).textContent = arrow;
+      $('.ms-row-hint', row).textContent = arrow;
+      const aim = $('.ms-aim', row);
+      aim.style.setProperty('--lo', h.low / 100); aim.style.setProperty('--hi', h.high / 100);
+      aim.hidden = false;
     }
 
     function selectTab(d){
@@ -2188,9 +2202,28 @@ const Init = {
       save();
       const m = MS.movement(id);
       Audio_.play('correct');
+      /* Celebrate on the painting itself: banner, glow in the movement's colour, confetti. */
+      $('.ms-cele-name', cele).textContent = m.name;
+      stage.style.setProperty('--mc', m.accent);
+      stage.classList.remove('is-celebrating'); void stage.offsetWidth; stage.classList.add('is-celebrating');
+      clearTimeout(celeTimer); celeTimer = setTimeout(() => stage.classList.remove('is-celebrating'), 2400);
+      try { FX.fromEl(art, 30); } catch(e){}
       say(`✓ <b>${esc(m.name)} reached!</b> ${esc(m.memoryTrick)}`, 9000);
-      if(target === id){ target = null; showHint(null); }
-      if(refreshChips() >= 8) submit();
+      if(hint) showHint(null);
+      if(refreshChips() >= 8){ target = null; refreshChips(); submit(); return; }
+      if(!target || target === id) nextTarget(id);
+    }
+
+    /* After the celebration, aim at the next movement still to reach, unless
+       the student picked another target meanwhile. */
+    function nextTarget(done){
+      target = done;
+      clearTimeout(nextTimer);
+      nextTimer = setTimeout(() => {
+        if(target !== done) return;
+        target = (firstOpen() || {}).id || null;
+        refreshChips(); schedule();
+      }, 1800);
     }
 
     function submit(){
@@ -2217,7 +2250,10 @@ const Init = {
         v = Object.assign({}, v, {[d]: to});
         const tip = MS.thresholdNote(d, from, to);
         if(tip) say('💡 ' + esc(tip), 6000);
-        if(hintDim) showHint(null);
+        if(hint && d === hint.dimension && inBand(hint, to)){
+          showHint(null);
+          say('👍 That knob is in the band. Tap <b>Need a hint?</b> for the next one.', 5000);
+        }
         checkReach();
         schedule();
       });
@@ -2246,11 +2282,12 @@ const Init = {
     retry.addEventListener('click', submit);
 
     DIMS.forEach(d => { ranges[d].value = v[d]; });
+    target = (firstOpen() || {}).id || null;
     refreshChips();
     paint();
     if(S.gates[b.gate]) say('✓ <b>Workshop complete.</b> Keep exploring — the knobs still work.', 0);
     else if(Object.keys(reached).length >= 8) submit();   // shows the retry button only if this fails
-    node._cleanup = () => { if(frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(noteTimer); };
+    node._cleanup = () => { if(frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(noteTimer); clearTimeout(celeTimer); clearTimeout(nextTimer); };
   },
 
   /* ── guitar simulator (logic preserved) ── */

@@ -2155,11 +2155,34 @@ body{font-size:17px;font-feature-settings:'tnum' 0}
 .ms-art{display:block;width:100%;aspect-ratio:1;margin:0;border-radius:var(--rsm);background:#eef2f2;box-shadow:var(--sh)}
 .ms-read{margin-top:0;min-width:0}
 .ms-lead{display:flex;flex-wrap:wrap;column-gap:6px;justify-content:space-between;align-items:baseline;font-family:var(--fd);font-weight:700;font-size:15px;color:var(--text)}
-.ms-lead-pct{font-variant-numeric:tabular-nums}
+.ms-lead-pct{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ms-lead-pct small{font-size:11px;font-weight:600;color:var(--muted)}
 .ms-read.is-hit .ms-lead-pct::after{content:' ✓';color:var(--success)}
-.ms-bar{height:8px;border-radius:99px;background:rgba(0,44,57,.08);overflow:hidden;margin:5px 0 4px;position:relative}
-.ms-bar::after{content:'';position:absolute;left:70%;top:0;bottom:0;width:2px;background:rgba(0,44,57,.35)}
+.ms-bar{height:10px;border-radius:99px;background:rgba(0,44,57,.08);overflow:hidden;margin:5px 0 4px;position:relative}
 .ms-bar i{display:block;height:100%;width:0;border-radius:99px;transition:width .15s linear,background .2s}
+/* The 80% line: past it, the movement counts. */
+.ms-mark{position:absolute;left:80%;top:0;bottom:0;width:2px;background:rgba(0,44,57,.5)}
+/* Reaching a movement: a banner over the painting, a glow in its colour, confetti. */
+.ms-canvas{position:relative}
+.ms-cele{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;border-radius:var(--rsm);
+  background:radial-gradient(circle,rgba(255,255,255,.94) 0%,rgba(255,255,255,.8) 50%,rgba(255,255,255,0) 100%);opacity:0;transform:scale(.6);pointer-events:none;color:var(--text)}
+.ms-cele-tick{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--mc,var(--success));color:#fff;font-size:30px;font-weight:900;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+.ms-cele-name{font:800 16px/1.15 var(--fd);padding:0 6px}
+.ms-cele small{font:800 11px var(--fd);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.ms-stage.is-celebrating .ms-cele{animation:msCele 2.4s cubic-bezier(.2,.9,.3,1.2) both}
+.ms-stage.is-celebrating .ms-art{animation:msGlow 2.4s ease-out both}
+@keyframes msCele{0%{opacity:0;transform:scale(.6)}12%{opacity:1;transform:scale(1.08)}22%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:scale(1)}}
+@keyframes msGlow{0%{box-shadow:0 0 0 0 var(--mc)}14%{box-shadow:0 0 0 6px var(--mc)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){
+  .ms-stage.is-celebrating .ms-cele{animation:none;opacity:1;transform:none}
+  .ms-stage.is-celebrating .ms-art{animation:none;box-shadow:0 0 0 4px var(--mc)}
+}
+/* A hint's band on its slider (the thumb is about 20px wide, so the band lines up with its centre). */
+.ms-track{position:relative;display:block}
+.ms-aim{position:absolute;top:50%;height:16px;transform:translateY(-50%);pointer-events:none;border-radius:99px;
+  left:calc(10px + (100% - 20px) * var(--lo,0));width:calc((100% - 20px) * (var(--hi,0) - var(--lo,0)));
+  background:rgba(245,158,11,.25);border:1.5px dashed var(--warn)}
+.ms-aim[hidden]{display:none}
 .ms-target{font-size:12px;line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden}
 .ms-target b{color:var(--text)}
 .ms-target span{font-size:11px;opacity:.85}

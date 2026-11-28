@@ -369,7 +369,7 @@ m: {
 
       {t:'text', html:`
         <p>Now make the movements yourself. The Studio paints one landscape, and eight knobs change <em>how</em> it is painted: colour, brushwork, abstraction, distortion, emotion, fragmentation, dream logic and repetition. The style meter tells you which movement your painting looks like, and why.</p>
-        <p>Your task: steer the painting to <strong>all 8 movements</strong>. A movement counts once it leads the meter at <strong>70% or more</strong>. Stuck? Tap <strong>Need a hint?</strong> and the Studio points to the knob that helps most.</p>`},
+        <p>Your task: steer the painting to <strong>all 8 movements</strong>. The meter shows how closely your painting matches your target; a movement counts at <strong>80% match</strong>. Stuck? Tap <strong>Need a hint?</strong> and the Studio shades the band to move one knob into.</p>`},
 
       {t:'sim-studio', gate:'m5-studio', xp:100, badge:'stylist',
        title:'Movement Studio', kicker:'Workshop',

@@ -56,26 +56,37 @@
     return 0;
   }
 
-  function reached(v, id) { var r = rank(v)[0]; return r.movement === id && r.probability >= 0.7; }
+  /* How closely the painting matches one movement: 100% on its own settings,
+     PER_POINT % off for each point of weighted distance. Within 80% match a
+     movement always leads the meter (measured: every movement leads out to a
+     distance of 11 or more; 80% is a distance of 10), so the two never disagree. */
+  var MATCH = 80, PER_POINT = 2, BAND = 8;
+  function match(v, id) { return Math.max(0, 100 - PER_POINT * weightedDistance(v, byId[id])); }
 
-  /* The one ±10 move on one knob that raises the target the most. */
+  function reached(v, id) { return rank(v)[0].movement === id && match(v, id) >= MATCH; }
+
+  /* The knob furthest from the target's own setting (weighted), and the band
+     to move it into. Moving a knob toward its band only ever raises the match,
+     so following a hint can never make things worse. */
   function hint(v, id) {
     if (reached(v, id)) return null;
-    var base = probabilityOf(v, id), best = null, m = byId[id];
+    var m = byId[id], best = null;
     DIMS.forEach(function (d) {
-      [1, -1].forEach(function (dir) {
-        var n = Math.max(0, Math.min(100, v[d] + 10 * dir));
-        if (n === v[d]) return;
-        var w = {}; DIMS.forEach(function (k) { w[k] = v[k]; }); w[d] = n;
-        var gain = probabilityOf(w, id) - base;
-        if (!best || gain > best.gain) best = { dimension: d, dir: dir, gain: gain };
-      });
+      var gap = m.signature[d] - v[d];
+      if (Math.abs(gap) <= BAND) return;
+      var score = m.weights[d] * gap * gap;
+      if (!best || score > best.score) best = { dimension: d, score: score, gap: gap };
     });
-    if (!best || best.gain <= 0) return null;
-    var trait = null;
-    m.traits.forEach(function (t) { if (!trait && t.dimension === best.dimension) trait = t; });
-    var move = (best.dir > 0 ? 'Raise ' : 'Lower ') + D.labels[best.dimension] + '.';
-    return { dimension: best.dimension, dir: best.dir, text: trait ? move + ' ' + m.name + ': ' + trait.detail : move };
+    if (!best) DIMS.forEach(function (d) {
+      var gap = m.signature[d] - v[d], score = m.weights[d] * gap * gap;
+      if (gap && (!best || score > best.score)) best = { dimension: d, score: score, gap: gap };
+    });
+    if (!best) return null;
+    var d = best.dimension, aim = m.signature[d], trait = null;
+    m.traits.forEach(function (t) { if (!trait && t.dimension === d) trait = t; });
+    var move = (best.gap > 0 ? 'Raise ' : 'Lower ') + D.labels[d] + ' into the shaded band, around ' + aim + '.';
+    return { dimension: d, dir: best.gap > 0 ? 1 : -1, aim: aim, low: Math.max(0, aim - BAND), high: Math.min(100, aim + BAND),
+             text: trait ? move + ' ' + m.name + ': ' + trait.detail : move };
   }
 
   /* A human phrase rather than a bare number (Art-Styles Studio.tsx valueText). */
@@ -342,7 +353,7 @@
   function fromArray(a) { var v = {}; DIMS.forEach(function (d, i) { v[d] = a[i]; }); return v; }
 
   window.MovementStudio = {
-    THRESHOLD: 0.7, data: D, movement: function (id) { return byId[id]; },
+    MATCH: MATCH, data: D, movement: function (id) { return byId[id]; }, match: match,
     classify: classify, probabilityOf: probabilityOf, reached: reached, hint: hint,
     valueText: valueText, thresholdNote: thresholdNote, toArray: toArray, fromArray: fromArray,
     VIEWBOX: '0 0 ' + W + ' ' + H, render: render, describe: describe
