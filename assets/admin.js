@@ -69,8 +69,8 @@ function post(body, timeout) {
     .catch(e => { clearTimeout(t); throw new Error(e.name === 'AbortError' ? 'The server took too long to answer.' : 'Could not reach the server. Check your connection.'); });
 }
 
-function api(op, data) {
-  return post({ action: 'admin', op, data: data || {}, token: ss.get(K_TOK), deviceId: deviceId(), ua: navigator.userAgent.slice(0, 160) })
+function api(op, data, timeout) {
+  return post({ action: 'admin', op, data: data || {}, token: ss.get(K_TOK), deviceId: deviceId(), ua: navigator.userAgent.slice(0, 160) }, timeout)
     .then(res => {
       if (!res) throw new Error('No answer from the server.');
       if (res.error === 'BAD_TOKEN') { ss.del(K_TOK); toast('Your session ended. Please sign in again.', 'bad'); renderLogin(); throw new Error(res.message); }
@@ -1467,14 +1467,34 @@ function viewRecord(box) {
       </div>
       <div class="ad-card span2" data-consult></div>
     </div>`;
+  /* One section per request (found 2026-11-29: all 14 sections in one request
+     outlasted the 30-second wait). Each line turns green or red as it is built. */
   $('[data-build]', box).addEventListener('click', e => {
-    const btn = e.currentTarget; busy(btn, true, 'Building…');
-    api('classrecord.build').then(r => {
-      busy(btn, false);
-      $('[data-out]', box).innerHTML = r.results.length ? `<ul class="ad-list">${r.results.map(x => x.error ? `<li class="bad">${h(x.tab)}: ${h(x.error)}</li>`
-        : `<li><b>${h(x.tab)}</b> · ${x.total} students${x.added ? ` (${x.added} new)` : ''}${x.backup ? ` · laid out for the current grading system; the old version is saved as <b>${h(x.backup)}</b>` : ''}</li>`).join('')}</ul>` : '<p class="ad-muted">No registered students yet.</p>';
-      toast('Class record updated.');
-    }).catch(err => { busy(btn, false); toast(err.message, 'bad'); });
+    const btn = e.currentTarget, out = $('[data-out]', box);
+    const line = x => x.error ? `<li class="bad">${h(x.tab)}: ${h(x.error)}</li>`
+      : `<li><b>${h(x.tab)}</b> · ${x.total} student${x.total === 1 ? "" : "s"}${x.added ? ` (${x.added} new)` : ''}${x.backup ? ` · laid out for the current grading system; the old version is saved as <b>${h(x.backup)}</b>` : ''}</li>`;
+    busy(btn, true, 'Finding sections…');
+    api('classrecord.sections').then(r => {
+      const secs = r.sections || [];
+      if (!secs.length) { busy(btn, false); out.innerHTML = '<p class="ad-muted">No registered students yet.</p>'; return; }
+      out.innerHTML = `<ul class="ad-list">${secs.map(s => `<li class="ad-muted">⏳ ${h(s.tab)} · ${s.students} student${s.students === 1 ? "" : "s"}: waiting…</li>`).join('')}</ul>`;
+      let i = 0, bad = 0;
+      const next = () => {
+        if (i >= secs.length) {
+          busy(btn, false);
+          toast(bad ? `Class record updated. ${bad} section${bad > 1 ? 's need' : ' needs'} a look (in red).` : 'Class record updated.', bad ? 'bad' : undefined);
+          return;
+        }
+        const s = secs[i], idx = i++;
+        btn.innerHTML = `<span class="ad-spin"></span>Building ${idx + 1} of ${secs.length}…`;
+        const put = html => { const li = out.querySelectorAll('li')[idx]; if (li) li.outerHTML = html; };
+        api('classrecord.build', { tab: s.tab }, 120000)
+          .then(res => { const x = (res.results || [])[0] || { tab: s.tab, error: 'No registered students found for this section.' }; if (x.error) bad++; put(line(x)); })
+          .catch(err => { bad++; put(`<li class="bad">${h(s.tab)}: ${h(err.message)} Press Build again to retry.</li>`); })
+          .then(next);
+      };
+      next();
+    }).catch(err => { busy(btn, false); toast(needsUpdate(err) || err.message, 'bad'); });
   });
   $('[data-gsys]', box).addEventListener('click', () => navTo('grading'));
   api('grading.get').then(r => {
