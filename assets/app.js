@@ -547,6 +547,20 @@ function refreshAllContinues(){
 }
 window.refreshAllContinues = refreshAllContinues;
 
+/* Lesson settings can arrive after the module has opened (assets/portal.js
+   opens it from a saved copy rather than waiting): a student already inside
+   a lesson that is locked now is moved out, with the locked pop-up. */
+function enforceLocks(){
+  if(S.page && S.page !== 'terminal' && lessonBlocked(S.page)){
+    const les = findLesson(S.page);
+    showPage('terminal');
+    lockedMsg(les);
+  }
+  refreshAllContinues();
+  try{ refreshSidebar(); }catch(e){}
+}
+window.enforceLocks = enforceLocks;
+
 function canCont(cid){
   return (CONT_REQS[cid] || []).every(g => S.gates[g]);
 }

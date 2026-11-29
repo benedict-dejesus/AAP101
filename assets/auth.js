@@ -188,6 +188,11 @@ const Clock = {
 
 /* ═════════════════════════ TELEMETRY ═════════════════════════ */
 
+/** A quiz or exam is open on this page (assets/portal.js). */
+function quizBusy() {
+  try { return !!(window.AAPPortal && AAPPortal.quizOpen && AAPPortal.quizOpen()); } catch (e) { return false; }
+}
+
 const Telemetry = {
   sid: null,
   attempts: {},        // activity id -> how many times answered
@@ -262,6 +267,10 @@ const Telemetry = {
    */
   flush(final) {
     if (!Session.data || !CFG.ENDPOINT) return;
+    /* While a quiz is open its saves and Submit come first: the study-time
+       sync waits (its events stay queued) and catches up afterwards. The
+       final save when the page is left still goes. */
+    if (!final && quizBusy()) return;
 
     const events = Queue.read();
 

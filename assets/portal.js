@@ -640,12 +640,13 @@ function setSave(text, cls) {
 }
 
 function save() {
-  if (!R || R.done || R.saving || !R.dirty) return Promise.resolve();
+  if (!R || R.done || R.saving || R.submitting || !R.dirty) return Promise.resolve();
   if (!navigator.onLine) { setSave('Offline · kept on this device', 'off'); return Promise.resolve(); }
   R.saving = true; R.dirty = false; R.lastSave = Date.now();
   setSave('Saving…', 'pending');
   const id = R.attempt.id;
-  return AAPAuth.api('testSave', { attemptId: id, answers: R.answers, focusLost: R.focus }, 20000).then(res => {
+  /* Kept so Submit can wait for it instead of racing it for the server. */
+  return R.saveP = AAPAuth.api('testSave', { attemptId: id, answers: R.answers, focusLost: R.focus }, 20000).then(res => {
     if (!R || R.attempt.id !== id) return;
     R.saving = false;
     if (res && res.ok) {
@@ -716,21 +717,35 @@ function submit(auto) {
   overlay.className = 'pxr-busy';
   overlay.innerHTML = `<div class="ag-spinner"></div><p>${auto ? 'Time is up. Submitting your answers…' : 'Submitting your answers…'}</p>`;
   R.node.appendChild(overlay);
-  const attemptOnce = (n) => AAPAuth.api('testSubmit', { attemptId: id, answers: R.answers, focusLost: R.focus }, 30000)
+  /* A busy or slow server is waited out here, quietly, for a few minutes: the
+     submit is safe to repeat (the server answers a second one with the same
+     result), so the student is never asked to press Submit again for it. */
+  const started = Date.now();
+  let n = 0;
+  const say = html => { const p = overlay.querySelector('p'); if (p) p.innerHTML = html; };
+  const retry = () => {
+    n++;
+    say(`Still submitting… the server is busy right now.<br><b>Your answers are safe.</b> Please don't close this page.`);
+    const wait = Math.min(8000, 1500 * n) + Math.floor(Math.random() * 1000);   // spread out, so a class does not retry in step
+    return new Promise(r => setTimeout(r, wait)).then(attemptOnce);
+  };
+  const attemptOnce = () => AAPAuth.api('testSubmit', { attemptId: id, answers: R.answers, focusLost: R.focus }, 45000)
     .then(res => {
       if (res && res.ok) { finish(res.result); return; }
-      if (res && res.error === 'BUSY' && n < 3) return new Promise(r => setTimeout(r, 2500)).then(() => attemptOnce(n + 1));
+      if (res && (res.error === 'BUSY' || res.error === 'RATE_LIMIT') && Date.now() - started < SUBMIT_PATIENCE) return retry();
       overlay.remove(); R.submitting = false;
-      toast('⚠️', 'Not submitted yet', (res && res.message) || 'Please press Submit again.');
+      toast('⚠️', 'Not submitted yet', (res && res.message) || 'Something went wrong. Please try once more.');
     })
     .catch(() => {
-      if (n < 3) return new Promise(r => setTimeout(r, 3000)).then(() => attemptOnce(n + 1));
+      if (navigator.onLine !== false && Date.now() - started < SUBMIT_PATIENCE) return retry();
       overlay.innerHTML = `<p>You're offline. Your answers are safe on this device.<br>Reconnect, then press the button.</p>
         <button class="px-btn" type="button">Submit again</button>`;
       overlay.querySelector('button').addEventListener('click', () => { overlay.remove(); R.submitting = false; submit(auto); });
     });
-  attemptOnce(0);
+  /* An autosave already on its way goes first; Submit carries every answer anyway. */
+  Promise.resolve(R.saveP).catch(() => {}).then(attemptOnce);
 }
+const SUBMIT_PATIENCE = 3 * 60 * 1000;
 
 function teardown() {
   if (!R) return;
@@ -1004,18 +1019,46 @@ function buildGuidePage() {
   return page;
 }
 
+const LESSONS_WAIT_CACHED = 1500;
+
+/** Only the Open / Locked / Hidden part of fresh lesson settings, for a module already on screen. */
+function applyStatuses(res) {
+  const over = res.overrides || {};
+  Object.keys(P.overrides).forEach(id => { if (!over[id]) P.overrides[id] = Object.assign({}, P.overrides[id], { status: 'Open' }); });
+  Object.keys(over).forEach(id => { P.overrides[id] = Object.assign({}, P.overrides[id], { status: over[id].status }); });
+  (res.custom || []).forEach(c => { const mine = c && findCustom(c.id); if (mine) mine.status = c.status; });
+  if (typeof res.openTests === 'number') P.openTests = res.openTests;
+}
+
 /* ═════════════════════════ PUBLIC ═════════════════════════ */
 
 window.AAPPortal = {
   /** Runs after sign-in, before the module builds itself. Never blocks boot for long. */
+  /* Speed (2026-11-29): with a saved copy of the lesson settings, the module
+     opens after at most LESSONS_WAIT_CACHED instead of waiting up to 6 s for
+     the server. Settings that arrive after that only update the locks (the
+     lessons on screen keep their text until the next visit), and a student
+     already inside a lesson locked since is moved out (enforceLocks). */
   prefetch() {
-    try { const c = !(AAPAuth.isPreview && AAPAuth.isPreview()) && JSON.parse(lsGet(K_LESSONS) || 'null'); if (c) applyLessons(c); } catch (e) {}
-    return withTimeout(AAPAuth.api('lessons', {}, 8000), 6000).then(res => {
-      if (res && res.ok) { applyLessons(res); if (!(AAPAuth.isPreview && AAPAuth.isPreview())) lsSet(K_LESSONS, JSON.stringify({ overrides: res.overrides, custom: res.custom })); }
+    const preview = !!(AAPAuth.isPreview && AAPAuth.isPreview());
+    let cached = null;
+    try { cached = !preview && JSON.parse(lsGet(K_LESSONS) || 'null'); if (cached) applyLessons(cached); } catch (e) { cached = null; }
+    let opened = false;
+    const fresh = withTimeout(AAPAuth.api('lessons', {}, 8000), 6000).then(res => {
+      if (res && res.ok) {
+        if (!opened) applyLessons(res); else applyStatuses(res);
+        if (!preview) lsSet(K_LESSONS, JSON.stringify({ overrides: res.overrides, custom: res.custom }));
+      }
       /* Locks may have changed since the cached copy: redraw any Continue already on screen. */
       try { if (typeof window.refreshAllContinues === 'function') window.refreshAllContinues(); } catch (e) {}
+      try { if (opened && typeof window.enforceLocks === 'function') window.enforceLocks(); } catch (e) {}
     }).catch(() => {});
+    if (!cached) return fresh;
+    return Promise.race([fresh, new Promise(r => setTimeout(r, LESSONS_WAIT_CACHED))]).then(() => { opened = true; });
   },
+
+  /** True while a quiz or exam is open on this page (the progress sync waits meanwhile). */
+  quizOpen() { return !!(R && !R.done); },
 
   lessonStatus(pid) {
     const c = findCustom(pid);
