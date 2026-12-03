@@ -627,7 +627,7 @@ function changed(repaint) {
   backup();
   setSave('Unsaved changes', 'pending');
   clearTimeout(R.saveTimer);
-  const wait = Math.max(2000, 4000 - (Date.now() - R.lastSave));
+  const wait = Math.max(3000, 8000 - (Date.now() - R.lastSave));   // at most one autosave per ~8 s: a whole class shares one server
   R.saveTimer = setTimeout(save, wait);
   if (!repaint) paintMap();
 }
@@ -720,28 +720,52 @@ function submit(auto) {
   /* A busy or slow server is waited out here, quietly, for a few minutes: the
      submit is safe to repeat (the server answers a second one with the same
      result), so the student is never asked to press Submit again for it. */
+  /* Fix 2026-12-03 (stuck Quiz 1 submits): the wait is bounded and always ends
+     on a screen that says what happened. Giving up keeps R.submitting set, so
+     the 1-second timer cannot start Submit over and over once time is up (that
+     loop kept students on "Still submitting…" for hours). */
   const started = Date.now();
-  let n = 0;
+  let n = 0, landed = false;
+  const live = () => R && R.attempt.id === id && !R.done;
   const say = html => { const p = overlay.querySelector('p'); if (p) p.innerHTML = html; };
   const retry = () => {
     n++;
-    say(`Still submitting… the server is busy right now.<br><b>Your answers are safe.</b> Please don't close this page.`);
+    const sec = Math.round((Date.now() - started) / 1000);
+    say(`Still submitting… the server is busy right now (trying for ${sec} s, up to ${Math.round(SUBMIT_PATIENCE / 1000)} s).<br>` +
+        `<b>Your answers are kept on this device.</b> Please don't close this page.`);
     const wait = Math.min(8000, 1500 * n) + Math.floor(Math.random() * 1000);   // spread out, so a class does not retry in step
     return new Promise(r => setTimeout(r, wait)).then(attemptOnce);
   };
-  const attemptOnce = () => AAPAuth.api('testSubmit', { attemptId: id, answers: R.answers, focusLost: R.focus }, 45000)
+  /* Not confirmed: say so plainly, keep the answers, offer the next step. */
+  function stuck(why) {
+    if (!live()) return;
+    backup();
+    const timeLeft = R.attempt.deadline - nowSrv() > 0;
+    overlay.innerHTML = `<p><b>Not confirmed yet.</b> ${h(why)}<br>Your answers are kept on this device, so nothing is lost.
+      Press <b>Try again</b>${timeLeft ? ', or keep working and submit later' : ''}. If it keeps failing, take a screenshot of this screen and tell Sir Kito.</p>
+      <div class="px-actions px-actions-end">
+        ${timeLeft ? '<button class="px-btn px-btn-ghost" type="button" data-back>Keep working</button>' : ''}
+        <button class="px-btn px-btn-finish" type="button" data-again>Try again</button>
+      </div>`;
+    overlay.querySelector('[data-again]').addEventListener('click', () => { overlay.remove(); R.submitting = false; submit(auto); });
+    const back = overlay.querySelector('[data-back]');
+    if (back) back.addEventListener('click', () => { overlay.remove(); R.submitting = false; });
+  }
+  const attemptOnce = () => {
+    if (!live()) return;
+    return AAPAuth.api('testSubmit', { attemptId: id, answers: R.answers, focusLost: R.focus }, 45000)
     .then(res => {
-      if (res && res.ok) { finish(res.result); return; }
+      if (!live()) return;
+      if (res && res.ok) { landed = true; finish(res.result); return; }
       if (res && (res.error === 'BUSY' || res.error === 'RATE_LIMIT') && Date.now() - started < SUBMIT_PATIENCE) return retry();
-      overlay.remove(); R.submitting = false;
-      toast('⚠️', 'Not submitted yet', (res && res.message) || 'Something went wrong. Please try once more.');
+      stuck((res && res.message) || 'The server did not accept the submission.');
     })
     .catch(() => {
+      if (landed || !live()) return;   // submitted; only the result screen had a problem
       if (navigator.onLine !== false && Date.now() - started < SUBMIT_PATIENCE) return retry();
-      overlay.innerHTML = `<p>You're offline. Your answers are safe on this device.<br>Reconnect, then press the button.</p>
-        <button class="px-btn" type="button">Submit again</button>`;
-      overlay.querySelector('button').addEventListener('click', () => { overlay.remove(); R.submitting = false; submit(auto); });
+      stuck(navigator.onLine === false ? "You're offline. Reconnect first." : 'The server is not answering right now.');
     });
+  };
   /* An autosave already on its way goes first; Submit carries every answer anyway. */
   Promise.resolve(R.saveP).catch(() => {}).then(attemptOnce);
 }
