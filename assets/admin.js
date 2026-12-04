@@ -736,7 +736,7 @@ function viewResults(box, testId) {
 function loadResults(box, id) {
   loading(box);
   const a = actions(`<button class="ad-btn ghost" data-csv>⬇ Export CSV</button><button class="ad-btn ghost" data-regrade>↻ Regrade</button>`);
-  api('results.list', { testId: id }).then(res => {
+  api('results.list', { testId: id }, 60000).then(res => {
     const rows = res.attempts, st = res.stats, t = res.test;
     $('[data-csv]', a).onclick = () => exportCsv(t, rows);
     $('[data-regrade]', a).onclick = e => confirmBox('Regrade every submission?', 'Use this after correcting an answer key, or to apply the deduction for leaving the quiz window to submissions made before it existed. Scores and the class record update.', 'Regrade')
