@@ -19,6 +19,15 @@
 <link rel="stylesheet" href="assets/auth.css">
 <link rel="stylesheet" href="assets/portal.css">
 <link rel="stylesheet" href="assets/grades.css">
+  <!-- Fetch every script at once (they still run in order at the end of the page). Without this the browser fetched them one after another. -->
+  <link rel="preload" as="script" href="assets/config.js">
+  <link rel="preload" as="script" href="assets/content.js">
+  <link rel="preload" as="script" href="assets/movement-data.js">
+  <link rel="preload" as="script" href="assets/movement-studio.js">
+  <link rel="preload" as="script" href="assets/app.js">
+  <link rel="preload" as="script" href="assets/auth.js">
+  <link rel="preload" as="script" href="assets/grades.js">
+  <link rel="preload" as="script" href="assets/portal.js">
 </head>
 <body>
 

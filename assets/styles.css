@@ -2249,3 +2249,26 @@ body{font-size:17px;font-feature-settings:'tnum' 0}
   .ms-row-phrase{display:none}
   .ms-range{height:30px}
 }
+
+/* ── Performance (2026-12-06) ─────────────────────────────────────────────
+   Measured on a phone-speed CPU: with nothing happening the page spent ~37% of
+   its time redrawing. The opening spinner kept animating after it faded out,
+   and the pulsing glows animated box-shadow, which repaints (and, in the
+   bottom bar, re-blurs) every frame. Now the hidden spinner stops, and each
+   glow is drawn once on a ::after layer that only changes opacity/transform,
+   which the GPU does without repainting. Same look, near-zero idle cost. */
+#boot.gone,#boot.gone *,#boot.gone *::before,#boot.gone *::after{animation:none!important}
+.mn-dot.on{animation:none}
+.mn-dot.on::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 6px rgba(245,158,11,.4);
+  opacity:0;animation:ringOut 1.8s ease-in-out infinite;pointer-events:none}
+.hud-streak{position:relative}
+.hud-streak.hot{animation:none}
+.hud-streak.hot::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 6px rgba(245,158,11,.4);
+  opacity:0;animation:ringOut 1s ease-in-out infinite;pointer-events:none}
+@keyframes ringOut{0%{opacity:1;transform:scale(.55)}100%{opacity:0;transform:scale(1)}}
+.btn-cont{position:relative}
+.btn-cont.ready{animation:none;box-shadow:0 6px 26px rgba(0,193,142,.36)}
+.btn-cont.ready::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 6px 34px rgba(0,193,142,.6);
+  opacity:0;animation:glowFade 2s ease-in-out infinite;pointer-events:none}
+@keyframes glowFade{0%,100%{opacity:0}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.mn-dot.on::after,.hud-streak.hot::after,.btn-cont.ready::after{animation:none}}

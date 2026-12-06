@@ -69,7 +69,34 @@ function post(body, timeout) {
     .catch(e => { clearTimeout(t); throw new Error(e.name === 'AbortError' ? 'The server took too long to answer.' : 'Could not reach the server. Check your connection.'); });
 }
 
+/* Speed (2026-12-06): every Studio tab used to ask the server again, and each
+   request takes several seconds on Apps Script. Data that rarely changes is
+   kept for a short while (seconds below), and the same request already on its
+   way is shared. Live data (Overview, Results, Students) is always fetched
+   fresh. Any change you save clears the kept copies at once. */
+const API_KEEP = { 'tests.list': 60, 'lessons.list': 120, 'record.tabs': 120, 'grading.get': 300, 'sections.get': 300, 'consult.get': 120 };
+const API_READS = /^(summary|lessons\.list|lessons\.content|tests\.list|tests\.get|students\.list|students\.get|results\.list|results\.get|record\.tabs|record\.get|grading\.get|sections\.get|classrecord\.sections|consult\.get|preview\..*)$/;
+const apiKept = new Map(), apiFlying = new Map();
+let apiGen = 0;   // bumped by every change, so a read that started before it is not kept
+const apiCopy = v => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
 function api(op, data, timeout) {
+  const read = API_READS.test(op), key = read ? op + ' ' + JSON.stringify(data || {}) : '';
+  if (!read) { apiKept.clear(); apiFlying.clear(); apiGen++; }
+  if (read) {
+    const kept = apiKept.get(key);
+    if (kept && kept.until > Date.now()) return Promise.resolve(apiCopy(kept.res));
+    if (apiFlying.has(key)) return apiFlying.get(key).then(apiCopy);
+  }
+  const call = apiCall(op, data, timeout), gen = apiGen;
+  if (!read) return call;
+  apiFlying.set(key, call);
+  return call.then(res => {
+    apiFlying.delete(key);
+    if (API_KEEP[op] && gen === apiGen) apiKept.set(key, { res, until: Date.now() + API_KEEP[op] * 1000 });
+    return apiCopy(res);
+  }, err => { apiFlying.delete(key); throw err; });
+}
+function apiCall(op, data, timeout) {
   return post({ action: 'admin', op, data: data || {}, token: ss.get(K_TOK), deviceId: deviceId(), ua: navigator.userAgent.slice(0, 160) }, timeout)
     .then(res => {
       if (!res) throw new Error('No answer from the server.');

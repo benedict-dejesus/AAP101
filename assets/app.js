@@ -3100,6 +3100,17 @@ function boot(){
   KB.start();
 
   setTimeout(()=> $('#boot').classList.add('gone'), 620);
+  /* Speed (2026-12-06): the first time the phone's Lessons menu or a pop-up
+     opened, laying it out took about 2 s on a budget phone (later opens are
+     quick). Do that first layout once, invisibly, while the student is reading. */
+  const warmUp = () => ['#sheet', '#modal-layer'].forEach(sel => {
+    const el = $(sel);
+    if(!el || el.classList.contains('on')) return;
+    el.style.visibility = 'hidden'; el.classList.add('on');
+    void el.offsetHeight;
+    el.classList.remove('on'); el.style.visibility = '';
+  });
+  setTimeout(()=> (window.requestIdleCallback || (f => setTimeout(f, 0)))(warmUp, { timeout: 1500 }), 1200);
 }
 
 /* ══════════════════════ KEYBOARD ACCESS ══════════════════════
